@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Пиксельное королевство</title>
+<style>
+:root{--bg:#e9e2c6;--panel:#fbf6e2;--ink:#2b2316;--mut:#6f6248;--acc:#a8620d;--bad:#b3261e;--line:#cdbf98;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17241a;--panel:#223427;--ink:#f2ecd0;--mut:#a9b89a;--acc:#f0b43a;--bad:#ff7b72;--line:#3b5a44;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Courier New",monospace}
+main{max-width:520px;margin:0 auto;padding:10px}
+h1{font-size:20px;margin:2px 0 8px;color:var(--acc)}
+canvas{width:100%;display:block;image-rendering:pixelated;border:3px solid var(--line);border-radius:6px;background:#000;touch-action:manipulation}
+.hud{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0}
+.hud div{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:13px}
+.log{background:var(--panel);border-left:4px solid var(--acc);padding:6px 8px;min-height:62px;font-size:13px}.log p{margin:1px 0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;margin:8px 0}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:6px;padding:8px 4px;min-height:44px;cursor:pointer}
+button.on{border-color:var(--acc);background:var(--acc);color:#fff}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--acc)}
+h2{font-size:14px;margin:12px 0 4px;color:var(--mut)}
+</style></head><body><main>
+<h1>Пиксельное королевство</h1>
+<canvas id="c"></canvas>
+<div class="hud" id="hud"></div>
+<div class="log" id="log"></div>
+<h2>Стройка (выберите здание и коснитесь земли)</h2>
+<div class="row" id="pal"></div>
+<h2>Управление</h2>
+<div class="row"><button id="sp"></button><button id="tx"></button><button id="rc"></button></div>
+<h2>Походы</h2>
+<div class="row" id="atk"></div>
+<button id="rs" style="width:100%;margin-top:10px">Начать заново</button>
+</main>
+<script>
+var W=12,H=9,T=16,ERAN=["Племя","Бронзовый век","Железный век","Средневековье"],ERAT=[0,25,60,120];
+var B={house:["Дом",30,0],farm:["Ферма",40,0],school:["Школа",60,0],mine:["Шахта",80,0],market:["Рынок",90,1],barracks:["Казарма",100,1],tower:["Башня",120,2]};
+var NB=[["Север",30],["Юг",60],["Восток",100]],TAXN=["Нет налога","Низкий налог","Средний налог","Высокий налог"];
+var cv=document.getElementById("c"),cx=cv.getContext("2d");cv.width=W*T;cv.height=H*T;
+function fresh(){return{day:0,gold:120,food:60,pop:6,army:0,sci:0,mor:60,tax:1,map:{},conq:[0,0,0],log:["Основайте деревню: выберите здание и коснитесь земли."],tool:"house",speed:1,over:0}}
+var S;try{S=JSON.parse(localStorage.getItem("pk1"))}catch(e){}if(!S||!S.map)S=fresh();
+function save(){try{localStorage.setItem("pk1",JSON.stringify(S))}catch(e){}}
+function lg(m){S.log.push(m);if(S.log.length>3)S.log.shift()}
+function era(){var i=0;ERAT.forEach(function(t,k){if(S.sci>=t)i=k});return i}
+function cnt(t){var n=0;for(var k in S.map)if(S.map[k]==t)n++;return n}
+function capf(){return 8+cnt("house")*6+S.conq.reduce(function(a,b){return a+b},0)*6}
+function hash(x,y){var n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+function terr(x,y){if(x>=10||(y==H-1&&x>=8)||(x==2&&y==7))return"w";var h=hash(x,y);return h>0.94?"r":h<0.14?"t":"g"}
+function rc(c,x,y,w,h){cx.fillStyle=c;cx.fillRect(x,y,w,h)}
+var WALL=["#d6b27a","#c28d5a","#a9afb5","#e0d8c6"],ROOF=["#a0522d","#8c3b2a","#3d5a80","#7a2f6b"],F=0;
+function spr(t,px,py,e){
+if(t=="house"){rc(WALL[e],px+2,py+7,12,8);rc(ROOF[e],px+1,py+5,14,2);rc(ROOF[e],px+3,py+3,10,2);rc(ROOF[e],px+5,py+1,6,2);rc("#4a2f1b",px+7,py+10,3,5);rc("#ffe9a8",px+11,py+9,2,2)}
+else if(t=="farm"){rc("#8a5a2b",px+1,py+2,14,12);for(var i=0;i<4;i++){rc("#7bc043",px+2,py+3+i*3,12,1);rc("#4f8a24",px+2,py+4+i*3,12,1)}}
+else if(t=="school"){rc(WALL[e],px+1,py+6,14,9);rc("#3d5a80",px+1,py+4,14,2);rc("#3d5a80",px+5,py+1,6,3);rc("#fff",px+7,py+7,2,2);rc("#4a2f1b",px+7,py+11,3,4);rc("#e5604d",px+12,py,3,2)}
+else if(t=="mine"){rc("#7d7d85",px+1,py+4,14,11);rc("#9a9aa3",px+3,py+2,10,3);rc("#15151a",px+5,py+8,6,7);rc("#8a5a2b",px+4,py+7,1,8);rc("#8a5a2b",px+11,py+7,1,8)}
+else if(t=="market"){for(var i=0;i<7;i++)rc(i%2?"#fff":"#d9453a",px+1+i*2,py+4,2,4);rc("#8a5a2b",px+2,py+8,1,7);rc("#8a5a2b",px+13,py+8,1,7);rc("#c28d5a",px+3,py+10,10,3);rc("#f0c040",px+5,py+9,2,1)}
+else if(t=="barracks"){rc("#6b3a3a",px+1,py+5,14,10);rc("#3a2222",px+1,py+3,14,2);rc("#3a2222",px+7,py+9,3,6);rc("#ddd",px+3,py+7,1,5);rc("#ddd",px+2,py+8,3,1);rc("#e5604d",px+12,py,2,5)}
+else if(t=="tower"){rc("#8b8b93",px+4,py+3,8,12);for(var i=0;i<3;i++)rc("#8b8b93",px+4+i*3,py+1,2,2);rc("#15151a",px+7,py+6,2,4);rc("#5d5d66",px+4,py+12,8,3)}}
+function tile(x,y){var px=x*T,py=y*T,k=terr(x,y);
+if(k=="w"){rc("#2f6fb5",px,py,T,T);rc("#5aa0e0",px+2+((x*3+Math.floor(F/20))%8),py+5,4,1);rc("#5aa0e0",px+8,py+11,5,1)}
+else{rc((x+y)%2?"#4c9a3c":"#53a542",px,py,T,T);rc("#3d8530",px+3,py+4,1,2);rc("#68b855",px+11,py+10,1,1)}
+var b=S.map[x+","+y];
+if(k=="r")rc("#8b8b93",px+3,py+6,10,8),rc("#a5a5ad",px+5,py+6,5,3);
+else if(k=="t"&&!b){rc("#5a3a1e",px+7,py+9,2,6);rc("#2d6a2a",px+3,py+2,10,8);rc("#3f8a37",px+5,py+1,6,3)}
+if(b)spr(b,px,py,era())}
+var V=[];
+function rt(){var x,y,n=0;do{x=Math.floor(Math.random()*W);y=Math.floor(Math.random()*H);n++}while((terr(x,y)=="w"||terr(x,y)=="r")&&n<50);return[x*T+4,y*T+4]}
+function vils(){var n=Math.min(S.pop,14);while(V.length<n){var p=rt();V.push({x:p[0],y:p[1],tx:p[0],ty:p[1]})}while(V.length>n)V.pop()}
+function render(){for(var y=0;y<H;y++)for(var x=0;x<W;x++)tile(x,y);vils();
+V.forEach(function(v,i){if(Math.abs(v.x-v.tx)<1&&Math.abs(v.y-v.ty)<1){if(Math.random()<0.02){var p=rt();v.tx=p[0];v.ty=p[1]}}else{v.x+=Math.sign(v.tx-v.x)*0.25;v.y+=Math.sign(v.ty-v.y)*0.25}
+var sol=i<S.army,X=Math.round(v.x),Y=Math.round(v.y);rc(sol?"#c8c8d0":["#d94f4f","#4f7fd9","#d9b84f","#8a4fd9"][i%4],X,Y+3,3,4);rc("#f1c9a0",X,Y,3,3);if(sol)rc("#d9453a",X+1,Y-1,1,1)});
+var d=0.38*(0.5-0.5*Math.cos(6.2832*(F%2400)/2400));if(d>0.02){cx.fillStyle="rgba(10,20,60,"+d+")";cx.fillRect(0,0,cv.width,cv.height)}
+if(S.over){cx.fillStyle="rgba(0,0,0,.55)";cx.fillRect(0,0,cv.width,cv.height)}}
+function raid(){var bd=3+S.day/6,df=S.army*(1+0.5*cnt("tower"));if(df>=bd){S.gold+=10;lg("Разбойники отбиты. Трофеи: +10 монет.")}else{var l=Math.min(Math.floor(S.gold),30);S.gold-=l;if(S.pop>2)S.pop--;S.army=Math.max(0,S.army-1);lg("Набег! Потеряно "+l+" монет и поселенец. Нужна армия.")}}
+function day(){S.day++;var e0=era();
+S.food+=cnt("farm")*2.5-S.pop*0.25;S.gold+=cnt("mine")*3+cnt("market")*2+S.pop*0.12*S.tax-S.army*0.2;S.sci+=cnt("school")*0.4;S.mor+=[0.3,0,-0.3,-0.8][S.tax];
+if(S.food<0){S.food=0;S.mor-=2;if(S.pop>2){S.pop--;lg("Голод: поселенец умер. Стройте фермы.")}}
+if(S.gold<0){S.gold=0;S.mor-=1;if(S.army>0&&Math.random()<0.3){S.army--;lg("Без жалованья солдат ушёл.")}}
+if(S.pop<capf()&&S.food>5&&S.mor>20&&Math.random()<0.4)S.pop++;
+S.mor=Math.max(0,Math.min(100,S.mor));if(S.day%25==0)raid();
+if(era()>e0)lg("Новая эпоха: "+ERAN[era()]+"! Открылись новые здания.");
+if(S.pop<=1&&S.day>10){S.over=1;lg("Деревня вымерла. Игра окончена.")}save();ui()}
+function atk(i){if(S.over||S.conq[i])return;if(S.army<2){lg("Нужно минимум 2 воина.");return ui()}
+var p=NB[i][1]+S.day/6,m=S.army*(1+S.sci/100)*(0.8+Math.random()*0.4);
+if(m>p*(0.9+Math.random()*0.3)){S.conq[i]=1;S.gold+=Math.floor(p*2);S.army=Math.ceil(S.army*0.7);lg("Победа! "+NB[i][0]+" покорён, добыча "+Math.floor(p*2)+".");if(S.conq[0]&&S.conq[1]&&S.conq[2]){S.over=1;lg("ПОБЕДА! Весь континент ваш.")}}
+else{S.army=Math.floor(S.army*0.5);lg("Поражение: "+NB[i][0]+" сильнее (около "+Math.floor(p)+"). Армия потеряла половину.")}save();ui()}
+function rec(){if(S.army>=3+cnt("barracks")*5)lg("Нет мест: стройте казармы.");else if(S.gold<5||S.pop<=3)lg("Нужно 5 монет и больше 3 жителей.");else{S.gold-=5;S.pop--;S.army++}save();ui()}
+function ui(){var h=document.getElementById("hud"),f=function(a,b){return"<div>"+a+" <b>"+b+"</b></div>"};
+h.innerHTML=f("День",S.day)+f("Эпоха",ERAN[era()])+f("Наука",Math.floor(S.sci))+f("💰",Math.floor(S.gold))+f("🌾",Math.floor(S.food))+f("😊",Math.floor(S.mor))+f("👥",S.pop+"/"+capf())+f("⚔️",S.army+"/"+(3+cnt("barracks")*5))+f("Земли",1+S.conq.reduce(function(a,b){return a+b},0));
+document.getElementById("log").innerHTML=S.log.map(function(m){return"<p>"+m+"</p>"}).join("");
+var p="";for(var k in B){var lk=era()<B[k][2];p+='<button data-t="'+k+'"'+(S.tool==k?' class="on"':"")+(lk?" disabled":"")+">"+B[k][0]+"<br>"+(lk?"🔒 "+ERAN[B[k][2]]:B[k][1]+" 💰")+"</button>"}
+p+='<button data-t="bulldoze"'+(S.tool=="bulldoze"?' class="on"':"")+">Снос</button>";document.getElementById("pal").innerHTML=p;
+document.getElementById("sp").textContent=["⏸ Пауза","▶ Скорость 1","⏩ Скорость 3"][[0,1,3].indexOf(S.speed)];
+document.getElementById("tx").textContent=TAXN[S.tax];document.getElementById("rc").textContent="Нанять воина (5 💰)";
+document.getElementById("atk").innerHTML=NB.map(function(n,i){return'<button data-a="'+i+'"'+(S.conq[i]?" disabled":"")+">"+n[0]+(S.conq[i]?"<br>покорён":"<br>сила ~"+Math.floor(n[1]+S.day/6))+"</button>"}).join("")}
+cv.addEventListener("pointerdown",function(e){if(S.over)return;var r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*H);if(x<0||y<0||x>=W||y>=H)return;
+var k=terr(x,y),key=x+","+y,t=S.tool;
+if(t=="bulldoze"){if(S.map[key]){S.gold+=Math.floor(B[S.map[key]][1]/2);delete S.map[key];lg("Здание снесено, возвращена половина стоимости.")}}
+else if(k=="w"||k=="r")lg("Здесь строить нельзя.");else if(S.map[key])lg("Клетка занята.");else if(era()<B[t][2])lg("Здание откроется в эпоху: "+ERAN[B[t][2]]+".");else if(S.gold<B[t][1])lg("Не хватает монет: нужно "+B[t][1]+".");else{S.gold-=B[t][1];S.map[key]=t;lg("Построено: "+B[t][0]+".")}
+save();ui()});
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var d=b.dataset;
+if(d.t)S.tool=d.t;else if(d.a!==undefined)atk(+d.a);else if(b.id=="sp")S.speed=S.speed==1?3:S.speed==3?0:1;else if(b.id=="tx")S.tax=(S.tax+1)%4;else if(b.id=="rc")return rec();else if(b.id=="rs"){S=fresh();V=[]}
+save();ui()});
+var acc=0,last=performance.now();
+function loop(t){var dt=t-last;last=t;F++;if(S.speed&&!S.over){acc+=dt*S.speed;if(acc>2200){acc=0;day()}}render();requestAnimationFrame(loop)}
+ui();requestAnimationFrame(loop);
+</script></body></html>
